@@ -15,6 +15,6 @@ elif python3 -c "import ziglang" 2>/dev/null; then CC="python3 -m ziglang cc -ta
 else CC="aarch64-linux-gnu-gcc -mcpu=cortex-a72"; fi
 rm -rf dist && mkdir -p dist/move-it-cat
 $CC -O2 -fPIC -shared -fvisibility=hidden -Wall -Wextra -s -o dist/move-it-cat/dsp.so move-it-cat/move_it_cat.c -lm
-cp move-it-cat/module.json move-it-cat/ui.js move-it-cat/canvas.js dist/move-it-cat/
+cp move-it-cat/module.json move-it-cat/ui.js move-it-cat/canvas.js move-it-cat/help.json dist/move-it-cat/
 (cd dist && tar --owner=0 --group=0 -czf move-it-cat-v$VER.tar.gz move-it-cat)
 ls -l dist/*.tar.gz
