@@ -125,7 +125,7 @@ function fmtLong(d, raw) {
 }
 var ENERGY_DETENT = 0.64;   /* Energy units per knob detent (1.4: 0.8, 1.4.2: 0.64) */
 function turn(i, delta) {
-    var pg = PAGES[ui.page], k = pg.k[i];
+    var pg = PAGES[ui.page], k = pg.k[i] || (pg.live && pg.live[i]);     /* 1.4.3: an art page can hand a knob to a parameter ("live"), e.g. knob 3 = Energy on Play it, Cat!'s four art pages */
     if (!k || !DEF[k]) return;
     ui.focus = i;                                   /* the Spotlight shows the knob you turn */
     var d = DEF[k], raw = gp(k);
@@ -210,7 +210,10 @@ function onMidi(data) {
         return;
     }
     if ((st === 0x90 || st === 0x80) && d1 <= 7) {
-        if (st === 0x90 && d2 > 0) { ui.touched = d1; var k = PAGES[ui.page].k[d1]; if (k && DEF[k]) ui.focus = d1; }
+        if (st === 0x90 && d2 > 0) {
+            ui.touched = d1; var pgT = PAGES[ui.page], k = pgT.k[d1]; if (k && DEF[k]) ui.focus = d1;
+            else if (pgT.live && pgT.live[d1] && DEF[pgT.live[d1]]) { ui.popKey = pgT.live[d1]; ui.popUntil = now() + 1500; }   /* touching a live knob on an art page shows its value */
+        }
         else ui.touched = -1;
     }
 }
@@ -244,6 +247,13 @@ function uiTick() {
 
 /* SPACE CAT pages: the same full-screen designs as the in-chain canvas pages, drawn on all 128x64 pixels.
    four fixed designs per module (pg.scene = 1..4) with no Graphics Controls; nothing follows the music. */
+/* 1.4.3: the live knob of an art page (knob 3 = Energy on Play it, Cat!) shows its name, value and a thin bar in a title strip for a moment after you touch or turn it */
+function drawLivePop(pg) {
+    var k = ui.popKey; if (!k || !DEF[k] || !pg.live || pg.live.indexOf(k) < 0 || now() >= ui.popUntil) return;
+    var d = DEF[k], raw = gp(k), s = fmtLong(d, raw), frac = clampi(norm(d, raw), 0, 1);
+    fill_rect(0, 0, 128, 9, 1); txt(2, 1, d.n.toUpperCase(), 0); txt(126 - tw(s), 1, s, 0);
+    fill_rect(0, 9, 128, 1, 0); fill_rect(0, 9, Math.round(128 * frac), 1, 1);
+}
 function drawScenePage(pg) {
     if (!FS.buf || FS.W !== 128 || FS.H !== 64) fsNew(128, 64);
     fsClear();
@@ -254,4 +264,5 @@ function drawScenePage(pg) {
         var row = y * 128, x = 0;
         while (x < 128) { if (FS.buf[row + x]) { var s0 = x; while (x < 128 && FS.buf[row + x]) x++; fill_rect(s0, y, x - s0, 1, 1); } else x++; }
     }
+    drawLivePop(pg);
 }

@@ -1,4 +1,4 @@
-# Move it, Cat! — v1.4.2
+# Move it, Cat! — v1.4.3
 
 A **Schwung** sound-generator module for Ableton Move by **AnomalyCat**: a synthwave / retrowave / darkwave / vaporwave drum machine with 21 synthesized kits (16 vintage-style + 5 modern "MN" kits).
 
@@ -7,7 +7,7 @@ A **Schwung** sound-generator module for Ableton Move by **AnomalyCat**: a synth
 Companion module: **Play it, Cat!** (MIDI FX pattern player) - a separate repository. Move it, Cat! also plays from Move's pads, clips or any MIDI source.
 
 ## Install
-1. Download **`move-it-cat-v1.4.2.tar.gz`** from this repository's **Releases** page (right side of the GitHub page).
+1. Download **`move-it-cat-v1.4.3.tar.gz`** from this repository's **Releases** page (right side of the GitHub page).
 2. Open Schwung Manager in a browser (`http://move.local:7700`) → **Modules → Install from File** and pick the file.
 3. On a track, set **Synth = Move it, Cat!** and play pads 1-16 (notes 36-51).
 
@@ -93,7 +93,7 @@ so Schwung adds no second stock knob page: one page per settings level.
 |---|---|
 | 1 | **Zero-G**: the helmet cat floating between a banded gas giant and a ringed planet |
 | 2 | **Sunset Grid**: the big close-up cat, striped sun behind a wireframe ridge, endless grid |
-| 3 | **Mixtape**: a synthwave cassette whose two reels are spinning space-cat heads in round helmets |
+| 3 | **Mixtape**: a compact cassette (real 1.59 : 1 proportions, corner screws, paper label with sunset stripes, window, head section with capstan holes) whose two hubs are spinning space-cat heads in round helmets; the wound tape moves from one reel to the other and the tape runs along the bottom |
 | 4 | **Warp Speed**: the cat flying head-on through hyperspace streaks |
 
 ### Remote UI (in the browser)
@@ -110,6 +110,10 @@ controls (KIT, SOUND, FX, BUS, plus DRUMS and MIXER tabs). It uses the same para
 - Needs a Schwung with Remote UI custom pages (`web_ui.html`, in 1.12). The page loads nothing from the internet. The module hands the page a
   full snapshot of its settings (`rsnap`) because the saved state of Move it, Cat! is deliberately compact.
 - If the page ever looks wrong, the manager's **Interface: Default** switch shows the plain auto-generated controls for every parameter.
+
+### 1.4.3: toms back down, a real cassette
+- **Toms 4 semitones lower, in all 21 kits.** The four toms (low, mid, high, floor) are tuned exactly as in 1.4.0 again: the +4 of 1.4.1 is undone. Only the 84 default tom Tunes changed (each is the 1.4.2 value minus 4); every other setting, including the hat / tom **Level 15** of 1.4.2, is as it was. tools/test_v143.c checks this for all 21 kits against the 1.4.2 engine: the defaults, that nothing else moved, that putting a tom's old Tune back renders it bit for bit as 1.4.2, and that each tom measures about 4 semitones lower (x0.79 in frequency). **Tom Pitch** (the global knob) still shifts all toms from the new default, and a saved set that set a tom's Tune itself keeps it.
+- **Mixtape redrawn as a real cassette.** The old page was a plain box twice as wide as tall. It now has the proportions of a compact cassette, corner screws, a white paper label with two sunset stripes and writing lines, a window with two reels of wound tape, and the trapezoid head section at the bottom with its two capstan holes, the head opening and the tape across the front. The hubs are still the spinning space-cat heads in round helmets; the wound tape moves from one reel to the other over about 90 seconds (the emptier reel turns faster), and the tape running along the bottom of the window crawls. Nothing follows the music, as on the other pages.
 
 ### 1.4.2: hats and toms at Level 15
 **The default Level of the closed hat, the open hat and the four toms (low, mid, high, floor) is 15 (%) in all 21 kits** (it was 17-76 for the closed hat, 42-72 for the open hat and 59-88 for the toms, kit by kit). Only those 126 numbers changed: every other setting of every voice and every global default is as in 1.4.1, and with a hat's or tom's Level put back to its 1.4.1 value it sounds exactly like 1.4.1 (tools/test_v142.c checks both for all 21 kits).

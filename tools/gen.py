@@ -341,7 +341,7 @@ write("move-it-cat/ui_params.js","var P_DEFS=%s;\nvar PAGES=%s;\nvar VSHORT=%s;\
 pc_pages=[{"t":"MAIN","k":pc_levels["root"]["knobs"]},
           {"t":"GROOVE","k":pc_levels["groove"]["knobs"]},{"t":"DROPS","k":pc_levels["drops"]["knobs"]},{"t":"SONG","k":SONG_KEYS},
           {"t":"PARTS","k":pc_levels["parts"]["knobs"]},{"t":"MOVE KIT","k":MK_KEYS[:8]},{"t":"MOVE KIT 2","k":MK_KEYS[8:]},{"t":"RATE","k":pc_levels["timing"]["knobs"]},
-         ]+[{"t":n.upper(),"scene":i+1,"k":[]} for i,(k,n) in enumerate(PC_GFX)]
+         ]+[{"t":n.upper(),"scene":i+1,"k":[],"live":[None,None,"energy"]} for i,(k,n) in enumerate(PC_GFX)]   # 1.4.3: knob 3 = Energy on the four art pages
 write("play-it-cat/ui_params.js","var P_DEFS=%s;\nvar PAGES=%s;\n"%(js_table(PC),json.dumps(pc_pages)))
 print("params:",len(mp),len(PC),"module.json sizes",len(mj),len(pj))
 # kit / style names for the screens come from here, so the JS can never drift from the engines
