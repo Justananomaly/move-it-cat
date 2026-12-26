@@ -16,5 +16,5 @@ for (const mod of ['move-it-cat', 'play-it-cat'].filter(m => fs.existsSync(requi
     }
     Date.now = realNow;
   } catch (e) { err = e.stack; }
-  console.log(mod, 'standalone UI: 1000 ticks over 50 pages, pixels drawn', px, err ? 'ERROR ' + err.split('\n').slice(0,2).join(' ') : 'no errors', 'pad_fx page' , mod==='move-it-cat' ? (g.PAGES.some(p=>p.t==='PAD FX') ? 'present' : 'MISSING') : '');
+  console.log(mod, 'standalone UI: 1000 ticks over 50 pages, pixels drawn', px, err ? 'ERROR ' + err.split('\n').slice(0,2).join(' ') : 'no errors', 'drum page' , mod==='move-it-cat' ? (g.PAGES.some(p=>p.drum && p.k[0]==='pad') ? 'present' : 'MISSING') : '');
 }

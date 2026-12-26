@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><title>mock manager</title></head>
+<body style="margin:0;background:#222">
+<iframe id="f" style="width:1180px;height:900px;border:0" sandbox="allow-scripts allow-same-origin"></iframe>
+<script>
+// A stand-in for schwung-manager's remote-ui.js: same postMessage protocol as the real parent page.
+var q = new URLSearchParams(location.search), mod = q.get('mod'), comp = mod === 'move-it-cat' ? 'synth' : 'midi_fx1';
+window.sent = []; window.heights = []; window.model = null; window.subscribed = false;
+function post(m) { document.getElementById('f').contentWindow.postMessage(m, '*'); }
+function enumLabel(key, idx) { var o = window.labels && window.labels[key]; return o ? o[idx] : idx; }
+fetch('/model_' + mod + '.json').then(r => r.json()).then(function (d) {
+  window.model = d.snap; window.labels = d.labels; window.defs = d.defs; window.mode = q.get('seed') || 'full';
+  document.getElementById('f').src = '/api/remote-ui/module-assets/' + mod + '/web_ui.html?component=' + comp;
+});
+function snapString() { return JSON.stringify(window.model); }
+window.pushAll = function (compact) {
+  var p = {};
+  if (compact) { // the manager's "state" fast path for Move it, Cat!: only the kit and what differs from it
+    p[comp + ':kit'] = String(window.model.kit); p[comp + ':volume'] = String(window.model.volume);
+  }
+  p[comp + ':rsnap'] = snapString();
+  post({ type: 'paramUpdate', params: p });
+};
+window.hw = function (key, idx) {   // a change made on the Move itself
+  window.model[key] = idx; var p = {}; p[comp + ':' + key] = enumLabel(key, idx) + '';
+  post({ type: 'paramUpdate', params: p });
+  setTimeout(function () { var r = {}; r[comp + ':rsnap'] = snapString(); post({ type: 'paramUpdate', params: r }); }, 160);
+};
+window.addEventListener('message', function (e) {
+  var m = e.data; if (!m || !m.type) return;
+  if (m.type === 'subscribe') { window.subscribed = true; setTimeout(function () { window.pushAll(window.mode === 'compact'); }, 30); }
+  else if (m.type === 'setParam') {
+    window.sent.push({ key: m.key, value: m.value, t: Date.now() });
+    var k = m.key.split(':')[1], v = parseInt(m.value, 10); if (!isNaN(v)) window.model[k] = v;
+    var p = {}; p[m.key] = (window.labels[k] ? window.labels[k][v] : String(v)) + ''; setTimeout(function () { post({ type: 'paramUpdate', params: p }); }, 15);
+    setTimeout(function () { var r = {}; r[comp + ':rsnap'] = snapString(); post({ type: 'paramUpdate', params: r }); }, 170);
+  } else if (m.type === 'height') window.heights.push(m.height);
+  else if (m.id) post({ id: m.id, value: '', data: null });
+});
+</script></body></html>

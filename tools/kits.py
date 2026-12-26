@@ -26,7 +26,7 @@ def emit():
             a = k["v"][v]; assert len(a) == 10, (k["name"], v)
             rows.append('  {%g,%g,%d,%d,%d,%d,%d,%d,%d,%d}' % tuple(a))
         ch = CHAR[k["name"]]
-        assert ch["kick"] in (0, 1) and ch["snare"] in (0, 1, 2) and 0 <= ch["wd"][0] <= 100 and -100 <= ch["wd"][1] <= 100 and 2000 <= ch["vcf"][0] <= 16000 and 0 <= ch["vcf"][1] <= 100, k["name"]
+        assert ch["kick"] in (0, 1, 2) and ch["snare"] in (0, 1, 2) and 0 <= ch["wd"][0] <= 100 and -100 <= ch["wd"][1] <= 100 and 2000 <= ch["vcf"][0] <= 16000 and 0 <= ch["vcf"][1] <= 100, k["name"]
         out.append(",\n".join(rows) + ' }, %d, %d, %d, %d, %d, %d, %d },' % (MACH[k["mach"]], ch["kick"], ch["snare"], ch["wd"][0], ch["wd"][1], ch["vcf"][0], ch["vcf"][1]))
     out.append('};')
     if os.path.isdir(os.path.join(ROOT, "move-it-cat")): open(os.path.join(ROOT, "move-it-cat", "kits.h"), "w").write("\n".join(out) + "\n")

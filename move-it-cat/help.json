@@ -5,7 +5,7 @@
       "title": "Overview",
       "lines": [
         "Synthwave drum",
-        "machine: 16 kits",
+        "machine: 21 kits",
         "tuned by AnomalyCat.",
         "",
         "Pads 1-16 play the",
@@ -31,6 +31,20 @@
       ]
     },
     {
+      "title": "MN Kits",
+      "lines": [
+        "Kits 17-21 start",
+        "with MN: modern",
+        "kits tuned against",
+        "modern synthwave,",
+        "outrun, darkwave",
+        "and vaporwave drum",
+        "examples. Levels",
+        "match the vintage",
+        "kits."
+      ]
+    },
+    {
       "title": "Machine",
       "lines": [
         "Kit Default, or",
@@ -53,21 +67,24 @@
         "  small random",
         "  velocity change",
         "  per hit. 0 = off.",
-        "Drive, Tone"
+        "Drive, Tone",
+        "Clap Stack: every",
+        "  snare also fires",
+        "  the clap (0=off)."
       ]
     },
     {
-      "title": "Pads Pages",
+      "title": "Drum Page",
       "lines": [
-        "Pads: pick a pad,",
-        "then Tune, Decay,",
-        "Tone, Level, Pan,",
-        "Verb send, Noise.",
-        "",
-        "Pad Tape / Lo-Fi:",
-        "Tape, Lo-Fi, Pitch",
-        "Sweep, Noise and",
-        "Reset Pad."
+        "One page, all drums.",
+        "Knob 1 = which drum.",
+        "2 Level, 3 Pan,",
+        "4 Tune, 5 Decay,",
+        "6 Tone, 7 Verb,",
+        "8 Noise.",
+        "Click = audition.",
+        "Shift + pad = jump",
+        "here with that drum."
       ]
     },
     {
@@ -95,11 +112,29 @@
     {
       "title": "Graphics",
       "lines": [
-        "The last 4 pages",
-        "are space-cat art:",
-        "Zero-G, Sunset Grid,",
-        "Mixtape, Warp Speed.",
-        "No controls there."
+        "Spotlight pages:",
+        "touch a knob = big",
+        "cat knob + value.",
+        "The whole knob",
+        "turns; the forehead",
+        "line = the value.",
+        "3-letter tags name",
+        "each small knob.",
+        "Full cat: art pages",
+        "and the web UI."
+      ]
+    },
+    {
+      "title": "Remote UI",
+      "lines": [
+        "Open Schwung",
+        "Manager > Remote UI.",
+        "A still galaxy page",
+        "with cat knobs and a",
+        "kit dropdown. Tabs:",
+        "KIT SOUND FX BUS",
+        "DRUMS (all 10 drum",
+        "settings) MIXER."
       ]
     }
   ]

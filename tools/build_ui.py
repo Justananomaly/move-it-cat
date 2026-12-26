@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Concatenates params + sprites + shared core + module screens into ui.js (standalone full-screen UI).
-Note: Schwung ignores ui_chain.js for modules that serve ui_hierarchy, so the in-chain screen art lives in canvas.js."""
+Also writes ui_chain.js - the same screens for the Schwung signal chain. 1.4: the modules serve no ui_hierarchy, so Schwung
+loads ui_chain.js and every page is ours (space cat on each settings page, one page per level, no duplicate stock grids)."""
 import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VER = open(os.path.join(ROOT, "VERSION")).read().strip()[:3]
-core = open(os.path.join(ROOT, "common", "names_gen.js")).read() + open(os.path.join(ROOT, "common", "fs_core.js")).read() + open(os.path.join(ROOT, "common", "ui_core.js")).read()
+core = open(os.path.join(ROOT, "common", "names_gen.js")).read() + open(os.path.join(ROOT, "common", "fs_core.js")).read() + open(os.path.join(ROOT, "common", "bigfont_gen.js")).read() + open(os.path.join(ROOT, "common", "tinyfont_gen.js")).read() + open(os.path.join(ROOT, "common", "knob_ui.js")).read() + open(os.path.join(ROOT, "common", "ui_core.js")).read()
 for m, title in (("move-it-cat", "Move it, Cat!"), ("play-it-cat", "Play it, Cat!")):
     if not os.path.isdir(os.path.join(ROOT, m)): continue   # split repos hold one module
     d = os.path.join(ROOT, m)
@@ -12,4 +13,11 @@ for m, title in (("move-it-cat", "Move it, Cat!"), ("play-it-cat", "Play it, Cat
     body += open(os.path.join(d, "ui_params.js")).read() + open(os.path.join(d, "ui_sprites.js")).read() + core + open(os.path.join(d, "ui_main.js")).read() + open(os.path.join(d, "scene_main.js")).read() + open(os.path.join(d, "page_main.js")).read()
     standalone = body + "\nglobalThis.init = uiInit;\nglobalThis.tick = uiTick;\nglobalThis.onMidiMessageInternal = onMidi;\nglobalThis.onMidiMessageExternal = function (d) { };\n"
     open(os.path.join(d, "ui.js"), "w").write(standalone)
+    # loaded by Schwung as an ES module: never touch globalThis.init / tick - hand the callbacks over as chain_ui
+    # the shared page engine registers canvas_overlay hooks (for canvas.js); the Shadow UI owns that global, so put it back
+    chain = "var __catPrevOverlay = globalThis.canvas_overlay;\n" + body.replace("var UI_EVERY_TICK = false;", "var UI_EVERY_TICK = true;") + \
+        "\nglobalThis.chain_ui = { init: uiInit, tick: uiTick, onMidiMessageInternal: onMidi,\n" + \
+        "    onMidiMessageExternal: function (d) { }, handleBack: uiBack };\n" + \
+        "if (__catPrevOverlay === undefined) delete globalThis.canvas_overlay; else globalThis.canvas_overlay = __catPrevOverlay;\n"
+    open(os.path.join(d, "ui_chain.js"), "w").write(chain)
     print(m, len(standalone))

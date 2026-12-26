@@ -1,5 +1,5 @@
 /* Vel Humanize (Move it, Cat!) - usage: test_humanize mc.so reference_mc.so
- *  - at 0 (the default) every kit renders bit-identical to the reference build: the drum sound is unchanged
+ *  - at 0 (the default) every kit renders bit-identical to the reference build (closed hat: 30%% quieter): the drum sound is unchanged
  *  - at 100 each hit's level varies a little (hats most, kick least), never wildly, and the average level stays put */
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,7 +8,12 @@
 #include <dlfcn.h>
 #include "../common/schwung_api.h"
 static plugin_api_v2_t *ld(const char *p) { void *h = dlopen(p, RTLD_NOW | RTLD_LOCAL); return ((plugin_api_v2_t *(*)(const void *))dlsym(h, "move_plugin_init_v2"))(NULL); }
-static const char *KITS[] = { "Neon Skyline", "Outrun Chrome", "Mountain Gate", "After Hours", "Mallsoft Plaza", "Velvet Vice" };
+static const char *KITS[] = { "Neon Skyline", "Hexagon Sunset", "Outrun Chrome", "Palm Vice", "Darkwave Drive", "Mallsoft Plaza", "Tape Odyssey", "Laser Cat", "Velvet Vice", "Speedboat Dusk", "Moon Caller",
+                              "Autodrive", "Sunset Kids", "Endless Summer", "After Hours", "Mountain Gate", "MN Dark Pulse", "MN Midnight Run", "MN Chrome Cruise", "MN Turbo Ghost", "MN Neon Syncopate" };
+#define NK 21
+/* b8 (1.4 final): the kicks of these six kits (Neon Skyline, Hexagon Sunset, Darkwave Drive, Laser Cat, Sunset Kids, Mountain Gate) and the crash / ride
+   of EVERY kit were redesigned on purpose; everything else must still render bit-identical to the b7 reference */
+static int kick2(int k) { return k == 0 || k == 1 || k == 4 || k == 7 || k == 12 || k == 15; }
 /* plays `n` hits of `note` at velocity 100, one every 0.25 s; returns each hit's RMS level over its first 60 ms */
 static void hits(plugin_api_v2_t *S, void *m, int note, int n, float *pk, int16_t *all) {
     int16_t blk[256]; long w = 0;
@@ -24,18 +29,27 @@ static void hits(plugin_api_v2_t *S, void *m, int note, int n, float *pk, int16_
     }
 }
 int main(int argc, char **argv) {
-    (void)argc; plugin_api_v2_t *N = ld(argv[1]), *O = ld(argv[2]); int fails = 0;
+    plugin_api_v2_t *N = ld(argv[1]), *O = ld(argv[2]); int fails = 0;
+    int hat07 = argc > 3 && !strcmp(argv[3], "hat07"), b8 = argc > 3 && !strcmp(argv[3], "b8");   /* optional 3rd argument: the reference is a 1.3 build (closed hat x0.7); otherwise every drum must be bit-identical */
     static int16_t a[86 * 256 * 40], b[86 * 256 * 40]; float pa[40], pb[40];
-    int same = 0;
-    for (int k = 0; k < 6; k++) for (int note = 36; note <= 53; note++) {
+    int same = 0, changed = 0, total = 0;
+    for (int k = 0; k < NK; k++) for (int note = 36; note <= 53; note++) {
         if (note == 52) continue;
         void *m1 = N->create_instance(".", "{}"), *m2 = O->create_instance(".", "{}");
-        N->set_param(m1, "kit", KITS[k]); O->set_param(m2, "kit", KITS[k]);
+        N->set_param(m1, "kit", KITS[k]); O->set_param(m2, "kit", KITS[k]); total++;
         hits(N, m1, note, 6, pa, a); hits(O, m2, note, 6, pb, b);
-        if (!memcmp(a, b, sizeof(int16_t) * 86 * 256 * 6)) same++; else { fails++; printf("FAIL %s note %d differs at Vel Humanize 0\n", KITS[k], note); }
+        if (note == 40 && hat07) {   /* vs a 1.3 reference only: every kit's closed hat is 30% quieter (level x 0.7) - the one intended change to the vintage kits */
+            double r = 0; for (int i = 0; i < 6; i++) r += pa[i] / (pb[i] + 1e-9); r /= 6;
+            if (r > 0.60 && r < 0.86) same++;   /* kits with a lot of bus glue squash the change a little */
+            else { fails++; printf("FAIL %s closed hat is x%.2f of the reference (want ~0.70)\n", KITS[k], r); }
+        } else if (b8 && (note == 49 || note == 53 || (note == 36 && kick2(k)))) {     /* an intended redesign: it must really have changed (and not be silent) */
+            long en = 0; for (int i = 0; i < 86 * 256 * 6; i++) en += (long)a[i] * a[i] > 0;
+            if (memcmp(a, b, sizeof(int16_t) * 86 * 256 * 6) && en > 20000) changed++; else { fails++; printf("FAIL %s note %d should have changed (or is silent)\n", KITS[k], note); }
+        } else if (!memcmp(a, b, sizeof(int16_t) * 86 * 256 * 6)) same++; else { fails++; printf("FAIL %s note %d differs at Vel Humanize 0\n", KITS[k], note); }
         N->destroy_instance(m1); O->destroy_instance(m2);
     }
-    printf("Vel Humanize 0: %d of %d kit / drum renders bit-identical to the reference build\n", same, 6 * 17);
+    if (b8) printf("b8 vs the b7 reference, all %d kits: %d of %d kit / drum renders bit-identical, %d intended redesigns (crash + ride of every kit, kick of 6 kits) all changed\n", NK, same, total - changed, changed);
+    else printf("Vel Humanize 0: %d of %d kit / drum renders bit-identical to the reference build%s\n", same, total, hat07 ? " (closed hat: 30% quieter)" : "");
     const int notes[] = { 36, 37, 40, 42, 47, 49 }; const char *nm[] = { "kick", "snare", "closed hat", "low tom", "shaker", "crash" };
     for (int q = 0; q < 6; q++) {
         void *m = N->create_instance(".", "{}"); N->set_param(m, "kit", "Neon Skyline"); N->set_param(m, "vhuman", "100");

@@ -3,15 +3,23 @@
 # The optional reference build (an earlier build of the engine) is used for the saved-state checks; without it the current build is compared with itself.
 set -e
 cd "$(dirname "$0")/.."
+python3 tools/check_common.py
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 cc -O2 -fPIC -shared -o "$T/mc.so" move-it-cat/move_it_cat.c -lm
-OMC=${1:-$T/mc.so}
-for t in test_synth test_padfx test_voicing test_humanize; do cc -O2 -w -o "$T/$t" tools/$t.c -ldl -lm; done
+OMC=${1:-$T/mc.so}; HAT07=${2:-}   # 2nd argument "hat07" when the reference is a 1.3 build
+for t in test_synth test_padfx test_voicing test_humanize test_kits; do cc -O2 -w -o "$T/$t" tools/$t.c -ldl -lm; done
 "$T/test_synth" "$T/mc.so" | tail -1
 "$T/test_padfx" "$T/mc.so" "$OMC" | tail -1
 "$T/test_voicing" "$T/mc.so" | tail -1
-"$T/test_humanize" "$T/mc.so" "$OMC" | tail -1
+"$T/test_humanize" "$T/mc.so" "$OMC" $HAT07 | tail -1
+"$T/test_kits" "$T/mc.so" | tail -1
 node tools/mock.js | tail -2 && rm -f frames.json
 node tools/robust.js | tail -3
 node tools/uitest.js
 node tools/pageorder.js
+cc -O2 -w -o "$T/test_rsnap" tools/test_rsnap.c -ldl
+"$T/test_rsnap" "$T/mc.so" > "$T/snap.json" && node tools/webuicheck.mjs move-it-cat "$T/snap.json"
+node tools/spottest.mjs move-it-cat/ui_chain.js
+node tools/tagtest.mjs move-it-cat/ui_chain.js
+node tools/drumtest.mjs move-it-cat/ui_chain.js
+for m in move-it-cat play-it-cat; do [ -f $m/ui_chain.js ] && node tools/chaintest.mjs $m/ui_chain.js | tail -1; done; true

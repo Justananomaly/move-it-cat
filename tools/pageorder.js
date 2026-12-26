@@ -13,10 +13,11 @@ for (const mod of ['move-it-cat', 'play-it-cat'].filter(m => fs.existsSync(requi
   const n = names.length, last4 = names.slice(-4), scenes = vm.runInContext('PAGES.slice(-4).map(function(p){return p.scene})', g);
   console.log(mod, 'opens on', cur(), '| last four pages:', last4.join(', '), '| pages', n);
   if (cur() !== names[0] || scenes.join() !== '1,2,3,4' || names.some(x => /GFX|CONTROLS/.test(x)) || vm.runInContext('PAGES.slice(0,-4).some(function(p){return p.scene})', g)) { bad++; console.log('  FAIL page order'); }
-  const hier = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..') + '/' + mod + '/module.json', 'utf8')).capabilities.ui_hierarchy.levels.root.params;
-  const tail = hier.slice(-4).map(x => x.level), lv = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..') + '/' + mod + '/module.json', 'utf8')).capabilities.ui_hierarchy.levels;
-  console.log('  host hierarchy: root params end with', tail.join(', '));
-  if (tail.join() !== 'gfx1,gfx2,gfx3,gfx4' || lv.gfx || lv.gfxc || [1,2,3,4].some(i => lv['gfx' + i].knobs.length !== 0)) { bad++; console.log('  FAIL hierarchy order'); }
+  /* 1.4: no ui_hierarchy (Schwung would plan its own stock grids beside ours); Schwung loads ui_chain.js instead */
+  const mj = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..') + '/' + mod + '/module.json', 'utf8'));
+  const hasChain = fs.existsSync(require('path').join(__dirname, '..') + '/' + mod + '/' + mj.ui_chain);
+  console.log('  module.json: ui_hierarchy', mj.capabilities.ui_hierarchy ? 'PRESENT' : 'absent', '| ui_chain', mj.ui_chain, hasChain ? 'found' : 'MISSING');
+  if (mj.capabilities.ui_hierarchy || !hasChain) { bad++; console.log('  FAIL module.json / ui_chain'); }
   for (let i = 0; i < n; i++) g.onMidiMessageInternal([0xB0, 14, 1]);
   if (cur() !== names[n - 1]) { bad++; console.log('  FAIL jog right does not reach the end', cur()); }
 }

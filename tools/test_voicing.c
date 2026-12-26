@@ -17,6 +17,7 @@ static void hit(int kit, const char *mach, int note, const char *k1, const char 
     const char *z[] = {"verb","glue","pump","chorus","lofi","wobble","dust","swell"};
     for (int i = 0; i < 8; i++) S->set_param(si, z[i], "0");
     if (mach) S->set_param(si, "machine", mach);
+    if (note == 37) { S->set_param(si, "v02_decay", "300"); S->set_param(si, "v02_tone", "60"); S->set_param(si, "v02_noise", "50"); }   /* a fixed test snare, independent of kit tuning */
     if (k1) S->set_param(si, k1, v1);
     uint8_t m[3] = {0x90, (uint8_t)note, 110}; S->on_midi(si, m, 3, 0);
     int16_t b[256];
@@ -35,7 +36,7 @@ int main(int c, char **v) {
     const int L = 44100 * 3; float *a = malloc(L * 4), *b = malloc(L * 4);
     const char *mach[3] = {"Warm 8-Bit", "Crisp 8-Bit", "Clean 11-Bit"};
     for (int mi = 0; mi < 3; mi++) {
-        hit(9, mach[mi], 37, 0, 0, a, L); hit(9, mach[mi], 37, "v02_tune", "12", b, L);
+        hit(9, mach[mi], 37, "v02_tune", "0", a, L); hit(9, mach[mi], 37, "v02_tune", "12", b, L);
         double r = t40(b, L) / t40(a, L);
         printf("%-14s snare +12 st: length x%.2f (sample clock: ~0.5)\n", mach[mi], r);
         CHECK(r > 0.35 && r < 0.7, "%s snare tune does not shorten it (x%.2f)", mach[mi], r);
@@ -47,22 +48,22 @@ int main(int c, char **v) {
     hit(2, "Crisp 8-Bit", 49, 0, 0, a, L); hit(2, "Crisp 8-Bit", 49, "v14_tune", "7", b, L);
     { double r = t40(b, L) / t40(a, L); printf("Crisp crash +7 st: length x%.2f (analog envelope: ~1)\n", r); CHECK(r > 0.85 && r < 1.15, "Crisp crash length follows tune (x%.2f)", r); }
     /* every kit's kick / snare is its own */
-    static float K[16][8192], N[16][8192];
-    for (int k = 0; k < 16; k++) { hit(k, 0, 36, 0, 0, K[k], 8192); hit(k, 0, 37, 0, 0, N[k], 8192); }
+    static float K[21][8192], N[21][8192];
+    for (int k = 0; k < 21; k++) { hit(k, 0, 36, 0, 0, K[k], 8192); hit(k, 0, 37, 0, 0, N[k], 8192); }
     int same = 0;
-    for (int i = 0; i < 16; i++) for (int j = i + 1; j < 16; j++) {
+    for (int i = 0; i < 21; i++) for (int j = i + 1; j < 21; j++) {
         double dk = 0, dn = 0, ek = 0, en = 0;
         for (int s = 0; s < 8192; s++) { dk += fabs(K[i][s] - K[j][s]); dn += fabs(N[i][s] - N[j][s]); ek += fabs(K[i][s]); en += fabs(N[i][s]); }
         if (dk < ek * 0.05 || dn < en * 0.05) { same++; printf("kits %d and %d share a kick or snare\n", i + 1, j + 1); }
     }
-    printf("kick / snare pairs that are (nearly) identical across the 16 kits: %d\n", same); CHECK(same == 0, "identical kick/snare");
+    printf("kick / snare pairs that are (nearly) identical across the 21 kits: %d\n", same); CHECK(same == 0, "identical kick/snare");
     int quiet = 0, hot = 0, nanc = 0;
-    for (int k = 0; k < 16; k++) for (int n = 0; n < 17; n++) {
+    for (int k = 0; k < 21; k++) for (int n = 0; n < 17; n++) {
         hit(k, 0, n == 16 ? 53 : 36 + n, 0, 0, a, 44100); double pk = 0;
         for (int s = 0; s < 44100; s++) { if (!isfinite(a[s])) nanc++; if (fabs(a[s]) > pk) pk = fabs(a[s]); }
         if (pk < 0.02) quiet++;
         if (pk > 0.99) hot++;
     }
-    printf("272 voice hits: silent %d, clipping %d, non-finite samples %d\n", quiet, hot, nanc); CHECK(!quiet && !hot && !nanc, "voice levels");
+    printf("%d voice hits: silent %d, clipping %d, non-finite samples %d\n", 21 * 17, quiet, hot, nanc); CHECK(!quiet && !hot && !nanc, "voice levels");
     printf("%s\n", bad ? "VOICING TESTS FAILED" : "VOICING TESTS PASSED"); return bad;
 }

@@ -19,10 +19,29 @@
 #include "params_gen.h"
 #include "kits.h"
 
+/* b7: flush-to-zero while rendering. A decaying reverb / filter tail passes through denormal numbers, which are very slow on the CPU
+ * (measured: the first seconds of a tail cost 7x more than with flush-to-zero; ARM Cortex-A cores also take a slow path). The mode is switched
+ * on at the start of render_block and the caller's state is restored at the end, so the host is never affected. Values below 1e-38
+ * are inaudible (-760 dB) and the 16-bit output is bit-identical. */
+#if defined(__aarch64__)
+typedef unsigned long long fpstate_t;
+static inline fpstate_t fp_ftz_on(void) { unsigned long long v; __asm__ volatile("mrs %0, fpcr" : "=r"(v)); __asm__ volatile("msr fpcr, %0" : : "r"(v | (1ULL << 24))); return v; }
+static inline void fp_restore(fpstate_t v) { __asm__ volatile("msr fpcr, %0" : : "r"(v)); }
+#elif defined(__SSE__)
+#include <xmmintrin.h>
+typedef unsigned int fpstate_t;
+static inline fpstate_t fp_ftz_on(void) { unsigned int v = _mm_getcsr(); _mm_setcsr(v | 0x8040u); return v; }
+static inline void fp_restore(fpstate_t v) { _mm_setcsr(v); }
+#else
+typedef int fpstate_t;
+static inline fpstate_t fp_ftz_on(void) { return 0; }
+static inline void fp_restore(fpstate_t v) { (void)v; }
+#endif
+
 #define SR 44100.0f
 #define TWO_PI 6.28318530718f
 #define NV 17                /* 16 pad voices (notes 36-51) + ride (note 53) */
-#define G_COUNT 25          /* global params incl. kit, machine, tom pitch and velocity humanize */
+#define G_COUNT 26          /* global params incl. kit, machine, tom pitch, velocity humanize and clap stack */
 #define VP_COUNT 10                 /* + tape, lo-fi per pad */
 #define P_PAD (G_COUNT + NV * VP_COUNT)   /* "Edit Pad" selector; the 8 pe_* proxies follow it */
 #define P_PE0 (P_PAD + 1)
@@ -31,7 +50,7 @@
 #define RIDE_NOTE 53
 #define RIDE_VOICE 16
 enum { P_KIT, P_VOL, P_TUNE, P_DECAY, P_DRIVE, P_TONE, P_WIDTH, P_VELS, P_VERB, P_GATE, P_SIZE,
-       P_CHORUS, P_CHRATE, P_LOFI, P_WOBBLE, P_DUST, P_GLUE, P_PUMP, P_PUMPREL, P_PREDELAY, P_SWELL, P_SWTONE, P_MACH, P_TOMP, P_VHUM };
+       P_CHORUS, P_CHRATE, P_LOFI, P_WOBBLE, P_DUST, P_GLUE, P_PUMP, P_PUMPREL, P_PREDELAY, P_SWELL, P_SWTONE, P_MACH, P_TOMP, P_VHUM, P_CSTK };
 enum { MACH_WARM, MACH_CRISP, MACH_CLEAN };   /* converter character: Warm 8-Bit, Crisp 8-Bit, Clean 11-Bit */
 #define FILL_TOM_CC 102                      /* Play it, Cat! sends its Fill Tom Pitch on this CC */
 enum { V_TUNE, V_DECAY, V_TONE, V_LEVEL, V_PAN, V_VERB, V_SWEEP, V_NOISE, V_TAPE, V_LOFI };
@@ -77,6 +96,9 @@ typedef struct {
     float wdSus, vcfG, vcfK, vy[4];   /* Clean converter: wave-designer sustain + 4-pole analog-style low-pass */
     int mach; float mStep, mAcc, mHold, mLp1, mLp2, mLpA, mQ, preQ, punch, punchEnv, punchMul;
     SVF f1, f2, f3;
+    SVF fb[6];                     /* b8 crash / ride: noise-excited resonator bank (replaces the 808-style fixed-pitch squares) */
+    float fcHi, fcLo, darkTau, att; /* b8: the wash darkens as the cymbal rings out; soft strike attack */
+    float env4, env4Mul, kDrive, kKnock, kPunchMix;   /* b8 kick: body saturation, 2nd-harmonic knock, and the "punch" envelope (loud first ~60 ms, tighter tail) */
     uint32_t rng;
 } Voice;
 
@@ -128,6 +150,9 @@ typedef struct {
 static inline uint32_t xr(uint32_t *s) { uint32_t x = *s; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
 static inline float wn(uint32_t *s) { return (float)(int32_t)xr(s) * (1.0f / 2147483648.0f); }
 static inline float ftanh(float x) { if (x > 3.f) return 1.f; if (x < -3.f) return -1.f; float x2 = x * x; return x * (27.f + x2) / (27.f + 9.f * x2); }
+/* master safety limiter (b7): identity up to 0.9, then a smooth knee that tops out at 1.0 with slope 1 at the join. (Before b7 the
+ * limiter jumped from 0.95 down to 0.75 at the threshold - a click on any peak over 0.95.) */
+static inline float softlim(float x) { float a = x < 0.f ? -x : x; if (a <= 0.9f) return x; float y = 0.9f + 0.1f * ftanh((a - 0.9f) * 10.f); return x < 0.f ? -y : y; }
 static inline float decay_mul(float ms) { if (ms < 0.5f) ms = 0.5f; return expf(-6.9077f / (ms * 0.001f * SR)); }
 static inline float clampf(float x, float a, float b) { return x < a ? a : (x > b ? b : x); }
 
@@ -203,6 +228,10 @@ static void trigger(Cat *c, int vi, int vel) {
     v->active = 1; v->model = m; v->bodyG = 1.f;
     v->tone = tone; v->noise = c->p[vidx(vi, V_NOISE)] * 0.01f;
     v->gain = c->p[vidx(vi, V_LEVEL)] * 0.01f * vg * MODEL_GAIN[m];
+    /* b8: the redesigned crash / ride keep the loudness balance the kits were tuned with (crash ~2 dB under the snare, ride ~6 dB under;
+       the old voices got louder as a kit's Noise setting went up, and so do these - fitted per kit to within about 1.5 dB) */
+    if (m == M_CRASH) v->gain *= powf(10.f, (-15.8f + 0.09f * c->p[vidx(vi, V_NOISE)]) / 20.f);
+    else if (m == M_RIDE) v->gain *= powf(10.f, (-15.3f + 0.093f * c->p[vidx(vi, V_NOISE)]) / 20.f);
     v->gl = cosf(pa) * 1.4142f; v->gr = sinf(pa) * 1.4142f;
     v->amp = 1.f; v->ampMul = decay_mul(dec);
     v->penv = 1.f; v->penvMul = decay_mul(kv->pdec > 1 ? kv->pdec : 30.f);
@@ -213,7 +242,7 @@ static void trigger(Cat *c, int vi, int vel) {
         float rate;
         v->mach = mach;
         if (mach == MACH_WARM) { rate = cym ? 35000.f : 28000.f; v->mQ = 128.f; }
-        else if (mach == MACH_CRISP) { rate = 25000.f; v->mQ = 128.f; if (m == M_CRASH || m == M_RIDE) v->preQ = 32.f; else if (m == M_HAT) v->preQ = 128.f; }
+        else if (mach == MACH_CRISP) { rate = 25000.f; v->mQ = 128.f; if (m == M_CRASH || m == M_RIDE) v->preQ = 96.f; else if (m == M_HAT) v->preQ = 128.f; }   /* b8: was 32 (5-bit crunch on every cymbal) */
         else {                    /* Clean: 11-bit, wave designer (attack / sustain), resonant analog-style low-pass */
             rate = 32000.f; v->mQ = 1024.f;
             float wa = kt->wdAtk * 0.01f;
@@ -245,6 +274,22 @@ static void trigger(Cat *c, int vi, int vel) {
         v->env2 = 1.f; v->env2Mul = decay_mul(22.f);                               /* 2nd-harmonic knock */
         v->env3 = 1.f; v->env3Mul = decay_mul(mv->kClickMs);                       /* beater click */
         v->clickG = cg;
+        v->kDrive = 1.25f + v->tone * 0.9f; v->kKnock = 0.30f; v->kPunchMix = 0.f;  /* kick variants 0 / 1: exactly as in every earlier build */
+        if (kt->kickVar == 2) {
+            /* b8 kick variant 2 - the hard-hitting synthwave kick (Neon Skyline, Hexagon Sunset, Darkwave Drive, Laser Cat, Sunset Kids,
+               Mountain Gate). The old kick was a nearly pure, heavily saturated sine at 46-72 Hz whose pitch dive was over in ~10 ms and whose
+               long hold rang on for half a second: a deep "donk". This one drops from about 3x the body pitch over ~35 ms (you hear the
+               thump), saturates gently (the Tone knob no longer squares the sine off), has a louder first 60 ms that eases into a
+               tighter tail, a stronger knock and a harder beater click. */
+            v->fsweep = 1.0f + sweep * 1.8f;
+            v->penvMul = decay_mul(clampf((kv->pdec > 1 ? kv->pdec : 30.f) * 2.0f, 50.f, 110.f));
+            v->attack = 0.0025f * SR;
+            v->ampMul = decay_mul(clampf(kdec, 160.f, 520.f));
+            v->env2Mul = decay_mul(18.f);
+            v->clickG = cg * 1.5f;
+            v->kDrive = 1.05f + v->tone * 0.55f; v->kKnock = 0.40f;
+            v->kPunchMix = 0.30f; v->gain *= 1.26f; v->env4 = 1.f; v->env4Mul = decay_mul(150.f);
+        }
         svf_set(&v->f1, chz, 1.2f); }
         svf_set(&v->f2, 160.f + tone * 300.f, 0.7f);
         break;
@@ -276,15 +321,29 @@ static void trigger(Cat *c, int vi, int vel) {
         svf_set(&v->f1, v->f0 * 2.2f, 4.f);
         svf_set(&v->f2, 150.f + tone * 1500.f, 0.7f);
         break;
-    case M_HAT: case M_CRASH: {
+    case M_CRASH: {  /* b8 crash: a synthwave / vaporwave wash, not a fixed-pitch machine. Noise through six resonant bands (the 808 partial
+                        ratios, a little different on every strike), a high-pass, and a low-pass that closes as it rings out (highs die first,
+                        like a real cymbal), with a soft 4 ms strike attack and a short louder burst on top. */
         float spread = 0.85f + sweep * 0.3f;
-        for (int i = 0; i < 6; i++) v->fr[i] = HAT_RATIOS[i] * tr * (1.f + (spread - 1.f) * (i / 5.f)) * (m == M_CRASH ? 1.17f : 1.f) / SR;
-        /* lower high-pass + sheen -> fuller, less hissy modern hats/crash (centroid ~9-11 kHz, not 16-17 kHz) */
-        float hp = (m == M_HAT ? 3600.f : 2300.f) + tone * (m == M_HAT ? 3400.f : 3000.f);
-        svf_set(&v->f1, hp, 0.7f);
-        svf_set(&v->f2, (m == M_HAT ? 9000.f : 7500.f) + tone * 5000.f, 0.6f);              /* low-pass caps the hiss */
-        svf_set(&v->f3, (m == M_HAT ? 8200.f : 6200.f) * (0.8f + tone * 0.4f), 1.3f);   /* sheen */
-        if (m == M_HAT && vi == 4 && c->v[5].active) c->v[5].ampMul = decay_mul(6.f);  /* closed chokes open */
+        for (int i = 0; i < 6; i++) {
+            float fc = HAT_RATIOS[i] * 15.f * tr * (1.f + (spread - 1.f) * (i / 5.f)) * (1.f + 0.04f * wn(&v->rng));
+            svf_set(&v->fb[i], clampf(fc, 1500.f, 15000.f), 5.f);
+        }
+        svf_set(&v->f1, 2300.f + tone * 3000.f, 0.7f);
+        v->fcHi = 8200.f + tone * 6000.f; v->fcLo = 2600.f + tone * 2000.f;
+        svf_set(&v->f2, v->fcHi, 0.6f);
+        svf_set(&v->f3, 6200.f * (0.8f + tone * 0.4f), 1.3f);                                   /* sheen */
+        v->env2 = 1.f; v->env2Mul = decay_mul(110.f);                                           /* strike burst */
+        v->att = 0.004f * SR; v->darkTau = 0.22f * dec * 0.001f * SR;
+        break; }
+    case M_HAT: {
+        float spread = 0.85f + sweep * 0.3f;
+        for (int i = 0; i < 6; i++) v->fr[i] = HAT_RATIOS[i] * tr * (1.f + (spread - 1.f) * (i / 5.f)) / SR;
+        /* lower high-pass + sheen -> fuller, less hissy modern hats (centroid ~9-11 kHz, not 16-17 kHz) */
+        svf_set(&v->f1, 3600.f + tone * 3400.f, 0.7f);
+        svf_set(&v->f2, 9000.f + tone * 5000.f, 0.6f);                                          /* low-pass caps the hiss */
+        svf_set(&v->f3, 8200.f * (0.8f + tone * 0.4f), 1.3f);                                   /* sheen */
+        if (vi == 4 && c->v[5].active) c->v[5].ampMul = decay_mul(6.f);                         /* closed chokes open */
         break; }
     case M_TOM:    /* body + inharmonic overtone + stick click (gentler pitch dive) */
         v->fsweep = powf(2.f, sweep * 18.f / 12.f) - 1.f;
@@ -311,9 +370,15 @@ static void trigger(Cat *c, int vi, int vel) {
         svf_set(&v->f1, 800.f + tone * 6000.f, 0.9f);
         break;
     case M_RIDE: {  /* ride: 4 dark metallic partials (wash) + bell partials + stick ping */
+        /* b8 ride: the wash is noise through four resonant bands (different on every strike) that darkens as it rings out;
+           the stick ping and the bell stay, the bell's second partial is detuned a touch so it shimmers instead of ringing. */
         float spread = 0.9f + sweep * 0.2f;
-        for (int i = 0; i < 4; i++) v->fr[i] = HAT_RATIOS[i + 1] * tr * 0.80f * (1.f + (spread - 1.f) * (i / 3.f)) / SR;
-        v->fr[4] = v->f0 / SR; v->fr[5] = v->f0 * 2.76f / SR;
+        for (int i = 0; i < 4; i++) {
+            float fc = HAT_RATIOS[i + 1] * 10.f * tr * (1.f + (spread - 1.f) * (i / 3.f)) * (1.f + 0.03f * wn(&v->rng));
+            svf_set(&v->fb[i], clampf(fc, 1500.f, 12000.f), 4.f);
+        }
+        v->fcHi = 9000.f + tone * 5000.f; v->fcLo = 3000.f + tone * 1500.f; v->att = 0.0012f * SR; v->darkTau = 0.25f * dec * 0.001f * SR;
+        v->fr[4] = v->f0 / SR; v->fr[5] = v->f0 * 2.78f / SR;
         v->env2 = 1.f; v->env2Mul = decay_mul(clampf(dec * 0.22f, 150.f, 900.f));          /* bell */
         v->env3 = 1.f; v->env3Mul = decay_mul(5.f);                                        /* stick ping */
         svf_set(&v->f1, 2400.f + tone * 2600.f, 0.7f);
@@ -367,8 +432,8 @@ static float voice_tick(Voice *v) {
         float ph = adv(&v->ph[0], f / SR);
         float a = v->amp;
         if (t < v->attack) { a = 1.f; v->amp = 1.f / v->ampMul; }                  /* hold, then decay */
-        float body = ftanh(sinf(TWO_PI * ph) * (1.25f + v->tone * 0.9f)) * a;
-        float knock = sinf(TWO_PI * adv(&v->ph[1], f * 2.02f / SR)) * v->env2 * 0.30f;
+        float body = ftanh(sinf(TWO_PI * ph) * v->kDrive) * a * (1.f - v->kPunchMix + v->kPunchMix * v->env4);
+        float knock = sinf(TWO_PI * adv(&v->ph[1], f * 2.02f / SR)) * v->env2 * v->kKnock;
         n = wn(&v->rng);
         float tick = svf_run(&v->f1, n, 1) * v->env3 * v->clickG;
         float tail = svf_run(&v->f2, n, 0) * v->noise * 0.08f * a;
@@ -403,7 +468,19 @@ static float voice_tick(Voice *v) {
         float click = svf_run(&v->f1, n, 1) * v->env2 * (0.5f + v->noise);
         out = svf_run(&v->f2, tri * v->amp + click, 2);
         break; }
-    case M_HAT: case M_CRASH: {
+    case M_CRASH: {
+        n = wn(&v->rng);
+        if (((int)t & 31) == 0) svf_set(&v->f2, v->fcLo + (v->fcHi - v->fcLo) * expf(-t / v->darkTau), 0.6f);   /* the wash darkens */
+        float res = 0.f;
+        for (int i = 0; i < 6; i++) res += svf_run(&v->fb[i], n, 1) * v->fb[i].k;
+        float x = svf_run(&v->f1, n, 2) * (0.55f + v->noise * 0.30f) + res * 2.0f * (1.f - v->noise * 0.35f);
+        float sheen = svf_run(&v->f3, x, 1);
+        x = svf_run(&v->f2, x, 0) * 1.25f + sheen * 0.30f;
+        if (v->preQ > 0.f) x = floorf(x * v->preQ + 0.5f) / v->preQ;     /* Crisp: steady PCM, envelope after the DAC */
+        float at = t < v->att ? 0.5f - 0.5f * cosf(3.14159265f * t / v->att) : 1.f;            /* soft strike */
+        out = x * v->amp * (1.f + v->env2 * 0.9f) * at;
+        break; }
+    case M_HAT: {
         float m = 0.f;
         for (int i = 0; i < 6; i++) m += sq(adv(&v->ph[i], v->fr[i]));
         m *= (1.f / 6.f);
@@ -455,18 +532,19 @@ static float voice_tick(Voice *v) {
         out = svf_run(&v->f1, s + n * v->noise * 0.4f, 0) * v->amp;
         break; }
     case M_RIDE: {
-        float mm = 0.f;
-        for (int i = 0; i < 4; i++) mm += sq(adv(&v->ph[i], v->fr[i]));
-        mm *= 0.25f;
         n = wn(&v->rng);
-        float x = mm * (1.f - v->noise * 0.6f) + n * v->noise * 0.5f;
+        if (((int)t & 31) == 0) svf_set(&v->f2, v->fcLo + (v->fcHi - v->fcLo) * expf(-t / v->darkTau), 0.7f);   /* the wash darkens */
+        float res = 0.f;
+        for (int i = 0; i < 4; i++) res += svf_run(&v->fb[i], n, 1) * v->fb[i].k;
+        float x = res * 1.6f * (1.f - v->noise * 0.4f) + n * v->noise * 0.42f;
         float wr0 = svf_run(&v->f2, svf_run(&v->f1, x, 2), 0);
         if (v->preQ > 0.f) wr0 = floorf(wr0 * v->preQ + 0.5f) / v->preQ;
         float wash = wr0 * v->amp;
-        float ping = svf_run(&v->f3, x, 1) * v->env3 * 0.9f;
+        float ping = svf_run(&v->f3, n * 0.6f + res, 1) * v->env3 * 0.9f;
         float bell = (sinf(TWO_PI * adv(&v->ph[4], v->fr[4])) + 0.55f * sinf(TWO_PI * adv(&v->ph[5], v->fr[5])))
-                   * (v->env2 * 0.6f + v->amp * 0.12f) * (0.22f + 0.18f * (1.f - v->tone));
-        out = wash * 0.85f + ping + bell;
+                   * (v->env2 * 0.6f + v->amp * 0.07f) * (0.22f + 0.18f * (1.f - v->tone));
+        float at = t < v->att ? 0.5f - 0.5f * cosf(3.14159265f * t / v->att) : 1.f;
+        out = (wash * 0.85f + ping + bell) * at;
         break; }
     case M_SNAP: {
         n = wn(&v->rng);
@@ -477,6 +555,7 @@ static float voice_tick(Voice *v) {
     v->amp *= v->ampMul;
     v->env2 *= v->env2Mul;
     v->env3 *= v->env3Mul;
+    v->env4 *= v->env4Mul;
     v->penv *= v->penvMul;
     v->t += 1.f;
     if (v->amp < 0.0003f && v->env2 < 0.0003f && v->t > 64.f) v->active = 0;
@@ -547,7 +626,7 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     c->smp = 0;
     c->pumpG = 1.f;
     for (int i = 0; i < MC_NPARAMS; i++) c->p[i] = (float)MC_PARAMS[i].def;      /* every param starts at its default */
-    load_kit(c, 0);
+    load_kit(c, (int)MC_PARAMS[P_KIT].def);       /* b8: the default kit is Velvet Vice (gen.py) */
     return c;
 }
 
@@ -585,6 +664,8 @@ static void on_midi(void *inst, const uint8_t *msg, int len, int source) {
         if (note == SWELL_NOTE) { swell_on(c, msg[2]); return; }
         int vi = note == RIDE_NOTE ? RIDE_VOICE : ((note - 36) % 16 + 16) % 16;
         trigger(c, vi, vel_humanize(c, vi, msg[2]));
+        /* 1.4 Clap Stack: the big 80s snare+clap layer - every snare hit also fires the kit's clap, scaled by the knob */
+        if (vi == 1 && c->p[P_CSTK] > 0.5f) { int cv = (int)(msg[2] * c->p[P_CSTK] * 0.01f + 0.5f); if (cv > 0) trigger(c, 2, vel_humanize(c, 2, cv)); }
     } else if ((st == 0x80 || (st == 0x90 && len >= 3 && msg[2] == 0)) && len >= 2) {
         if (msg[1] == SWELL_NOTE) swell_off(c);
     } else if (st == 0xB0 && len >= 3 && msg[1] == FILL_TOM_CC) {
@@ -619,11 +700,18 @@ static void apply_state(Cat *c, const char *js) {
     /* flat {"key":value,...}. The kit is loaded FIRST, then every other saved value is applied on top,
        so a compact state (only the changes from the kit) or a truncated one still restores the right kit. */
     const char *kp = strstr(js, "\"kit\"");
+    const char *vp = strstr(js, "\"_v\""); int ver = 14; if (vp) { vp += 4; while (*vp == ' ' || *vp == ':') vp++; ver = atoi(vp); }
     if (kp) {
         kp += 5; while (*kp == ' ' || *kp == ':') kp++;
         float f = -99999.f;
         if (*kp == '"') { char vb[48]; const char *e2 = strchr(kp + 1, '"'); if (e2) { int vl = (int)(e2 - kp - 1); if (vl > 47) vl = 47; memcpy(vb, kp + 1, (size_t)vl); vb[vl] = 0; f = parse_value(P_KIT, vb); } }
         else f = parse_value(P_KIT, kp);
+        /* 1.4 beta sets (_v 14) had ten MN kits in slots 16-25; five were near-duplicates of a vintage kit and are gone.
+         * Those slots now open the vintage kit they were built from, the survivors keep their sound at their new slot. */
+        if (ver < 15 && *kp != '"') {                    /* the saved number is read raw: the kit parameter now stops at 20 */
+            double raw = strtod(kp, NULL);
+            if (raw >= 16.0 && raw < 26.0) { static const int MN_OLD[10] = { 16, 17, 18, 19, 0, 20, 12, 14, 5, 6 }; f = (float)MN_OLD[(int)raw - 16]; }
+        }
         if (f > -99990.f) load_kit(c, (int)f);
     }
     const char *s = js;
@@ -683,7 +771,10 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
     Cat *c = (Cat *)inst;
     if (!c || !key || !buf || buf_len <= 0) return -1;
     if (strcmp(key, "chain_params") == 0) return snprintf(buf, (size_t)buf_len, "%s", MC_CHAIN_PARAMS_JSON);
-    if (strcmp(key, "ui_hierarchy") == 0) return snprintf(buf, (size_t)buf_len, "%s", MC_UI_HIER_JSON);
+    /* 1.4: no "ui_hierarchy" - Schwung then loads our ui_chain.js (space-cat pages, no duplicate stock grids).
+     * External control surfaces read the same document as "ui_pages". */
+    if (strcmp(key, "ui_hierarchy") == 0) return -1;
+    if (strcmp(key, "ui_pages") == 0) return snprintf(buf, (size_t)buf_len, "%s", MC_UI_HIER_JSON);
     if (strcmp(key, "name") == 0) return snprintf(buf, (size_t)buf_len, "Move it, Cat!");
     if (strcmp(key, "version") == 0) return snprintf(buf, (size_t)buf_len, "%s", CAT_VERSION);
     if (strcmp(key, "preset") == 0) return snprintf(buf, (size_t)buf_len, "%d", (int)c->p[P_KIT]);
@@ -697,11 +788,26 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
         for (int i = 0; i < MC_NPARAMS; i++) ref[i] = (float)MC_PARAMS[i].def;
         kit_values((int)c->p[P_KIT], ref);
         if (buf_len < 16) return -1;
-        int n = snprintf(buf, (size_t)buf_len, "{\"_v\":14,\"kit\":%d", (int)c->p[P_KIT]);
+        int n = snprintf(buf, (size_t)buf_len, "{\"_v\":15,\"kit\":%d", (int)c->p[P_KIT]);
         for (int i = 1; i < MC_NPARAMS; i++) {
             if (i >= P_PE0 && i <= P_PERESET) continue;
             if ((int)c->p[i] == (int)ref[i]) continue;
             char item[64]; int m = snprintf(item, sizeof item, ",\"%s\":%d", MC_PARAMS[i].key, (int)c->p[i]);
+            if (n + m >= buf_len - 2) break;                         /* never cut an entry in half */
+            memcpy(buf + n, item, (size_t)m + 1); n += m;
+        }
+        buf[n++] = '}'; buf[n] = 0;
+        return n;
+    }
+    if (strcmp(key, "rsnap") == 0) {
+        /* b5: a FULL snapshot of every parameter (enums as their index) for the browser's Remote UI. "state" is compact on purpose (the
+         * kit plus what differs from it), so the manager's first value burst would miss every value that equals the kit's own. The manager
+         * re-reads this key (declared as a viz extra_key on the Kit param) on every change and on a heartbeat. */
+        if (buf_len < 16) return -1;
+        int n = snprintf(buf, (size_t)buf_len, "{\"_v\":1");
+        for (int i = 0; i < MC_NPARAMS; i++) {
+            int val = (i >= P_PE0 && i < P_PE0 + VP_COUNT) ? (int)c->p[vidx((int)c->p[P_PAD], i - P_PE0)] : (i == P_PERESET ? 0 : (int)c->p[i]);
+            char item[64]; int m = snprintf(item, sizeof item, ",\"%s\":%d", MC_PARAMS[i].key, val);
             if (n + m >= buf_len - 2) break;                         /* never cut an entry in half */
             memcpy(buf + n, item, (size_t)m + 1); n += m;
         }
@@ -763,6 +869,7 @@ static inline float padfx_run(Cat *c, int i, const PadFx *f, float x) {
 static void render_block(void *inst, int16_t *out, int frames) {
     Cat *c = (Cat *)inst;
     if (!c) { memset(out, 0, (size_t)frames * 4); return; }
+    const fpstate_t fps = fp_ftz_on();
     const float verb = c->p[P_VERB] * 0.01f, size = c->p[P_SIZE] * 0.01f;
     const int gateOpen = c->p[P_GATE] >= 1999.f;
     const float fb = 0.60f + size * 0.22f, damp = 0.30f + (1.f - size) * 0.25f;
@@ -907,8 +1014,7 @@ static void render_block(void *inst, int16_t *out, int frames) {
             c->dustAct *= dustDec;
         }
         L *= vol; R *= vol;
-        L = L > 0.95f || L < -0.95f ? ftanh(L) : L;
-        R = R > 0.95f || R < -0.95f ? ftanh(R) : R;
+        L = softlim(L); R = softlim(R);
         int il = (int)(L * 32767.f), ir = (int)(R * 32767.f);
         if (il > 32767) il = 32767;
         if (il < -32768) il = -32768;
@@ -917,6 +1023,7 @@ static void render_block(void *inst, int16_t *out, int frames) {
         out[fr * 2] = (int16_t)il; out[fr * 2 + 1] = (int16_t)ir;
     }
     c->smp += frames;
+    fp_restore(fps);
 }
 
 static plugin_api_v2_t g_api = {
