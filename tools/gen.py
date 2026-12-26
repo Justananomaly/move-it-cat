@@ -249,7 +249,7 @@ MC_VIZ = {"kit": {"extra_keys": ["rsnap"]}}   # b5: the manager keeps re-reading
 mc_cp = chain_params(mp, MC_VIZ, skip=["v0","v1"])
 # size guard: Play it, Cat!'s chain_params was ~7.6 KB in 1.0 and loads fine on the Move, so both modules stay under 8 KB
 assert len(json.dumps(mc_cp,separators=(",",":"))) < 8000, len(json.dumps(mc_cp,separators=(",",":")))
-extra = "#define CAT_VERSION \"%s\"\n" % VERSION[:3] + "static const char MC_CHAIN_PARAMS_JSON[] = %s;\nstatic const char MC_UI_HIER_JSON[] = %s;\n"%(
+extra = "#define CAT_VERSION \"%s\"\n" % VERSION + "static const char MC_CHAIN_PARAMS_JSON[] = %s;\nstatic const char MC_UI_HIER_JSON[] = %s;\n"%(
     json.dumps(json.dumps(mc_cp,separators=(",",":"))), json.dumps(json.dumps(mc_hier,separators=(",",":"))))
 write("move-it-cat/params_gen.h", c_header("MC", mp, extra))
 mc_module = {"id":"move-it-cat","name":"Move it, Cat!","version":VERSION,"abbrev":"MvCat",
@@ -286,7 +286,7 @@ PC_VIZ = {"play": {"extra_keys": ["rsnap"]}}   # b5: same, for the Remote UI (va
 pc_cp=chain_params(PC, PC_VIZ)
 assert len(json.dumps(pc_cp,separators=(",",":"))) < 8000, len(json.dumps(pc_cp,separators=(",",":")))
 print("chain_params sizes", len(json.dumps(mc_cp,separators=(",",":"))), len(json.dumps(pc_cp,separators=(",",":"))))
-extra = "#define CAT_VERSION \"%s\"\n" % VERSION[:3] + "static const char PC_CHAIN_PARAMS_JSON[] = %s;\nstatic const char PC_UI_HIER_JSON[] = %s;\n"%(
+extra = "#define CAT_VERSION \"%s\"\n" % VERSION + "static const char PC_CHAIN_PARAMS_JSON[] = %s;\nstatic const char PC_UI_HIER_JSON[] = %s;\n"%(
     json.dumps(json.dumps(pc_cp,separators=(",",":"))), json.dumps(json.dumps(pc_hier,separators=(",",":"))))
 write("play-it-cat/params_gen.h", c_header("PC", PC, extra))
 pc_module={"id":"play-it-cat","name":"Play it, Cat!","version":VERSION,"abbrev":"PlCat",

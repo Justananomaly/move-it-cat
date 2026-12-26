@@ -1,18 +1,20 @@
 #!/bin/sh
 # builds a desktop copy of the Move it, Cat! engine and runs its tests. usage: tools/run_tests.sh [old_mc.so]
 # The optional reference build (an earlier build of the engine) is used for the saved-state checks; without it the current build is compared with itself.
+# 1.4.1: pass the 1.4.0 build and "b141" to check that only the toms changed:  tools/run_tests.sh old_mc.so b141
 set -e
 cd "$(dirname "$0")/.."
 python3 tools/check_common.py
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 cc -O2 -fPIC -shared -o "$T/mc.so" move-it-cat/move_it_cat.c -lm
-OMC=${1:-$T/mc.so}; HAT07=${2:-}   # 2nd argument "hat07" when the reference is a 1.3 build
-for t in test_synth test_padfx test_voicing test_humanize test_kits; do cc -O2 -w -o "$T/$t" tools/$t.c -ldl -lm; done
+OMC=${1:-$T/mc.so}; HAT07=${2:-}   # 2nd argument: "b141" when the reference is the 1.4.0 build (only the toms differ), "hat07" when it is a 1.3 build
+for t in test_synth test_padfx test_voicing test_humanize test_kits test_tomtune; do cc -O2 -w -o "$T/$t" tools/$t.c -ldl -lm; done
 "$T/test_synth" "$T/mc.so" | tail -1
 "$T/test_padfx" "$T/mc.so" "$OMC" | tail -1
 "$T/test_voicing" "$T/mc.so" | tail -1
 "$T/test_humanize" "$T/mc.so" "$OMC" $HAT07 | tail -1
 "$T/test_kits" "$T/mc.so" | tail -1
+"$T/test_tomtune" "$T/mc.so" "$OMC" | tail -1
 node tools/mock.js | tail -2 && rm -f frames.json
 node tools/robust.js | tail -3
 node tools/uitest.js

@@ -4,7 +4,7 @@ Also writes ui_chain.js - the same screens for the Schwung signal chain. 1.4: th
 loads ui_chain.js and every page is ours (space cat on each settings page, one page per level, no duplicate stock grids)."""
 import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VER = open(os.path.join(ROOT, "VERSION")).read().strip()[:3]
+VER = open(os.path.join(ROOT, "VERSION")).read().strip()
 core = open(os.path.join(ROOT, "common", "names_gen.js")).read() + open(os.path.join(ROOT, "common", "fs_core.js")).read() + open(os.path.join(ROOT, "common", "bigfont_gen.js")).read() + open(os.path.join(ROOT, "common", "tinyfont_gen.js")).read() + open(os.path.join(ROOT, "common", "knob_ui.js")).read() + open(os.path.join(ROOT, "common", "ui_core.js")).read()
 for m, title in (("move-it-cat", "Move it, Cat!"), ("play-it-cat", "Play it, Cat!")):
     if not os.path.isdir(os.path.join(ROOT, m)): continue   # split repos hold one module

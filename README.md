@@ -1,4 +1,4 @@
-# Move it, Cat! — v1.4
+# Move it, Cat! — v1.4.1
 
 A **Schwung** sound-generator module for Ableton Move by **AnomalyCat**: a synthwave / retrowave / darkwave / vaporwave drum machine with 21 synthesized kits (16 vintage-style + 5 modern "MN" kits).
 
@@ -7,7 +7,7 @@ A **Schwung** sound-generator module for Ableton Move by **AnomalyCat**: a synth
 Companion module: **Play it, Cat!** (MIDI FX pattern player) - a separate repository. Move it, Cat! also plays from Move's pads, clips or any MIDI source.
 
 ## Install
-1. Download **`move-it-cat-v1.4.tar.gz`** from this repository's **Releases** page (right side of the GitHub page).
+1. Download **`move-it-cat-v1.4.1.tar.gz`** from this repository's **Releases** page (right side of the GitHub page).
 2. Open Schwung Manager in a browser (`http://move.local:7700`) → **Modules → Install from File** and pick the file.
 3. On a track, set **Synth = Move it, Cat!** and play pads 1-16 (notes 36-51).
 
@@ -110,6 +110,10 @@ controls (KIT, SOUND, FX, BUS, plus DRUMS and MIXER tabs). It uses the same para
 - Needs a Schwung with Remote UI custom pages (`web_ui.html`, in 1.12). The page loads nothing from the internet. The module hands the page a
   full snapshot of its settings (`rsnap`) because the saved state of Move it, Cat! is deliberately compact.
 - If the page ever looks wrong, the manager's **Interface: Default** switch shows the plain auto-generated controls for every parameter.
+
+### 1.4.1: higher toms
+**The four toms (low, mid, high, floor) of every kit are tuned +4 semitones** from their 1.4.0 values - all 21 kits. Only the toms changed: every other drum of every kit renders bit for bit as in 1.4.0, and with a tom's own Tune put back to its old value it is the 1.4.0 tom exactly (tools/test_tomtune.c checks both for all 84 toms; the measured pitch is x1.23 to x1.32, +4 semitones being x1.26). Like every tune-up on these converters, a higher tom is also a little shorter (about 20% at +4).
+The new values are the toms' own **Tune** (Drum page, per pad), so **Tom Pitch** still starts at 0 and moves all four toms up or down from the new default, and **Kit Tune** still moves the whole kit. **Saved sets:** a set stores only what you changed from the kit's defaults, so a set that uses a kit with untouched toms plays the new, higher toms after the update; a tom you tuned yourself (or a Tom Pitch you set) keeps the value it was saved with.
 
 ### 1.4 final: sound changes in the last round
 - **New default kit: Velvet Vice** (before: Neon Skyline). A fresh module loads Velvet Vice together with that kit's own settings; saved sets still open the kit they were saved with.

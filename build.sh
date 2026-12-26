@@ -4,7 +4,7 @@
 #        or an aarch64-linux-gnu-gcc cross compiler.
 set -e
 cd "$(dirname "$0")"
-VER=$(cut -c1-3 VERSION)
+VER=$(tr -d ' \r\n' < VERSION)
 python3 tools/kits.py
 python3 tools/gen.py
 python3 tools/sprites.py

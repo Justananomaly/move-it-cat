@@ -1,4 +1,4 @@
-/* Vel Humanize (Move it, Cat!) - usage: test_humanize mc.so reference_mc.so
+/* Vel Humanize (Move it, Cat!) - usage: test_humanize mc.so reference_mc.so [hat07|b8|b141]   (b141: the reference is the 1.4.0 build - only the toms differ)
  *  - at 0 (the default) every kit renders bit-identical to the reference build (closed hat: 30%% quieter): the drum sound is unchanged
  *  - at 100 each hit's level varies a little (hats most, kick least), never wildly, and the average level stays put */
 #include <stdio.h>
@@ -30,7 +30,7 @@ static void hits(plugin_api_v2_t *S, void *m, int note, int n, float *pk, int16_
 }
 int main(int argc, char **argv) {
     plugin_api_v2_t *N = ld(argv[1]), *O = ld(argv[2]); int fails = 0;
-    int hat07 = argc > 3 && !strcmp(argv[3], "hat07"), b8 = argc > 3 && !strcmp(argv[3], "b8");   /* optional 3rd argument: the reference is a 1.3 build (closed hat x0.7); otherwise every drum must be bit-identical */
+    int hat07 = argc > 3 && !strcmp(argv[3], "hat07"), b8 = argc > 3 && !strcmp(argv[3], "b8"), b141 = argc > 3 && !strcmp(argv[3], "b141");   /* optional 3rd argument: the reference is a 1.3 build (closed hat x0.7); otherwise every drum must be bit-identical */
     static int16_t a[86 * 256 * 40], b[86 * 256 * 40]; float pa[40], pb[40];
     int same = 0, changed = 0, total = 0;
     for (int k = 0; k < NK; k++) for (int note = 36; note <= 53; note++) {
@@ -45,10 +45,14 @@ int main(int argc, char **argv) {
         } else if (b8 && (note == 49 || note == 53 || (note == 36 && kick2(k)))) {     /* an intended redesign: it must really have changed (and not be silent) */
             long en = 0; for (int i = 0; i < 86 * 256 * 6; i++) en += (long)a[i] * a[i] > 0;
             if (memcmp(a, b, sizeof(int16_t) * 86 * 256 * 6) && en > 20000) changed++; else { fails++; printf("FAIL %s note %d should have changed (or is silent)\n", KITS[k], note); }
+        } else if (b141 && note >= 42 && note <= 45) {     /* 1.4.1: the four toms of EVERY kit are tuned +4 semitones - they must really have changed (and not be silent) */
+            long en = 0; for (int i = 0; i < 86 * 256 * 6; i++) en += (long)a[i] * a[i] > 0;
+            if (memcmp(a, b, sizeof(int16_t) * 86 * 256 * 6) && en > 20000) changed++; else { fails++; printf("FAIL %s tom (note %d) should have changed (or is silent)\n", KITS[k], note); }
         } else if (!memcmp(a, b, sizeof(int16_t) * 86 * 256 * 6)) same++; else { fails++; printf("FAIL %s note %d differs at Vel Humanize 0\n", KITS[k], note); }
         N->destroy_instance(m1); O->destroy_instance(m2);
     }
-    if (b8) printf("b8 vs the b7 reference, all %d kits: %d of %d kit / drum renders bit-identical, %d intended redesigns (crash + ride of every kit, kick of 6 kits) all changed\n", NK, same, total - changed, changed);
+    if (b141) printf("1.4.1 vs the 1.4.0 reference, all %d kits: %d of %d kit / drum renders bit-identical, %d intended changes (the 4 toms of every kit) all changed\n", NK, same, total - changed, changed);
+    else if (b8) printf("b8 vs the b7 reference, all %d kits: %d of %d kit / drum renders bit-identical, %d intended redesigns (crash + ride of every kit, kick of 6 kits) all changed\n", NK, same, total - changed, changed);
     else printf("Vel Humanize 0: %d of %d kit / drum renders bit-identical to the reference build%s\n", same, total, hat07 ? " (closed hat: 30% quieter)" : "");
     const int notes[] = { 36, 37, 40, 42, 47, 49 }; const char *nm[] = { "kick", "snare", "closed hat", "low tom", "shaker", "crash" };
     for (int q = 0; q < 6; q++) {

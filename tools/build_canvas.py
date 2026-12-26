@@ -2,7 +2,7 @@
 """Builds <module>/canvas.js (the Schwung full-page Space Cat canvas) from the shared core + sprites + module scene."""
 import os, json
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VER = open(os.path.join(ROOT, "VERSION")).read().strip()[:3]
+VER = open(os.path.join(ROOT, "VERSION")).read().strip()
 spr = open(os.path.join(ROOT, "tools", "canvas_sprites.json")).read()
 core = open(os.path.join(ROOT, "common", "names_gen.js")).read() + open(os.path.join(ROOT, "common", "fs_core.js")).read()
 for m, title in (("move-it-cat", "Move it, Cat!"), ("play-it-cat", "Play it, Cat!")):
