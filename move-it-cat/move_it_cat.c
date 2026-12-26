@@ -1,5 +1,5 @@
 /*
- * Move it, Cat!  1.3  -  synthwave / retrowave / darkwave / vaporwave drum machine for Schwung (Ableton Move)
+ * Move it, Cat!  1.4.2  -  synthwave / retrowave / darkwave / vaporwave drum machine for Schwung (Ableton Move)
  * Sound generator, plugin API v2. 16 synthesized voices on notes 36-51 (Move drum pads) + ride on 53,
  * a reverse-cymbal swell on note 52 (held: rises until note-off), 16 factory kits tuned by AnomalyCat on three
  * converter characters - Warm 8-Bit, Crisp 8-Bit and Clean 11-Bit (each with its own sample-clock tuning, kick / snare

@@ -1,4 +1,4 @@
-# Move it, Cat! — v1.4.1
+# Move it, Cat! — v1.4.2
 
 A **Schwung** sound-generator module for Ableton Move by **AnomalyCat**: a synthwave / retrowave / darkwave / vaporwave drum machine with 21 synthesized kits (16 vintage-style + 5 modern "MN" kits).
 
@@ -7,7 +7,7 @@ A **Schwung** sound-generator module for Ableton Move by **AnomalyCat**: a synth
 Companion module: **Play it, Cat!** (MIDI FX pattern player) - a separate repository. Move it, Cat! also plays from Move's pads, clips or any MIDI source.
 
 ## Install
-1. Download **`move-it-cat-v1.4.1.tar.gz`** from this repository's **Releases** page (right side of the GitHub page).
+1. Download **`move-it-cat-v1.4.2.tar.gz`** from this repository's **Releases** page (right side of the GitHub page).
 2. Open Schwung Manager in a browser (`http://move.local:7700`) → **Modules → Install from File** and pick the file.
 3. On a track, set **Synth = Move it, Cat!** and play pads 1-16 (notes 36-51).
 
@@ -110,6 +110,11 @@ controls (KIT, SOUND, FX, BUS, plus DRUMS and MIXER tabs). It uses the same para
 - Needs a Schwung with Remote UI custom pages (`web_ui.html`, in 1.12). The page loads nothing from the internet. The module hands the page a
   full snapshot of its settings (`rsnap`) because the saved state of Move it, Cat! is deliberately compact.
 - If the page ever looks wrong, the manager's **Interface: Default** switch shows the plain auto-generated controls for every parameter.
+
+### 1.4.2: hats and toms at Level 15
+**The default Level of the closed hat, the open hat and the four toms (low, mid, high, floor) is 15 (%) in all 21 kits** (it was 17-76 for the closed hat, 42-72 for the open hat and 59-88 for the toms, kit by kit). Only those 126 numbers changed: every other setting of every voice and every global default is as in 1.4.1, and with a hat's or tom's Level put back to its 1.4.1 value it sounds exactly like 1.4.1 (tools/test_v142.c checks both for all 21 kits).
+Measured on a single hit at velocity 100, the hits are quieter by about 7 dB (closed hat) to 10 dB (open hat) and 7-9 dB (toms) in the middle of the 21 kits - less on the toms than the Level drop alone suggests, because the loud toms of the old defaults were already being held back by the engine's output stage (their peak barely moved).
+**Saved sets:** a set stores only what you changed from the kit's defaults, so a set whose hats and toms you never touched plays the new, quieter defaults after the update; a Level you set yourself keeps its saved value. Per drum, **Level** (Drum page, knob 2) still goes from 0 to 100.
 
 ### 1.4.1: higher toms
 **The four toms (low, mid, high, floor) of every kit are tuned +4 semitones** from their 1.4.0 values - all 21 kits. Only the toms changed: every other drum of every kit renders bit for bit as in 1.4.0, and with a tom's own Tune put back to its old value it is the 1.4.0 tom exactly (tools/test_tomtune.c checks both for all 84 toms; the measured pitch is x1.23 to x1.32, +4 semitones being x1.26). Like every tune-up on these converters, a higher tom is also a little shorter (about 20% at +4).

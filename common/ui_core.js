@@ -123,6 +123,7 @@ function fmtLong(d, raw) {
     if (d.u === "bpm") return n + " BPM";
     return String(n);
 }
+var ENERGY_DETENT = 0.64;   /* Energy units per knob detent (1.4: 0.8, 1.4.2: 0.64) */
 function turn(i, delta) {
     var pg = PAGES[ui.page], k = pg.k[i];
     if (!k || !DEF[k]) return;
@@ -143,8 +144,8 @@ function turn(i, delta) {
             if (d.u === "ms") step = Math.max(1, Math.round(n * 0.03));
             else if (d.hi - d.lo > 200) step = Math.max(1, Math.round((d.hi - d.lo) / 150));
         }
-        if (k === "energy") {   /* 1.4: Energy is 20% less sensitive - 5 detents move it 4 */
-            ui.eacc = (ui.eacc || 0) + delta * 0.8;
+        if (k === "energy") {   /* 1.4: 20% less sensitive (x0.8); 1.4.2: 20% less again (x0.64 in all) - 25 detents move Energy 16. The default stays 50. */
+            ui.eacc = (ui.eacc || 0) + delta * ENERGY_DETENT;
             var whole = ui.eacc > 0 ? Math.floor(ui.eacc) : Math.ceil(ui.eacc);
             ui.eacc -= whole; delta = whole; if (!delta) { ui.popKey = k; ui.popUntil = now() + 1200; return; }
         }

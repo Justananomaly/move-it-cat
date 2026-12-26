@@ -5,7 +5,7 @@ f4e8a84b42233a60143ac1ac529b14c0  common/knob_ui.js
 0c8472a1062bd0a67ceae70b5126a35b  common/names_gen.js
 bf400dd409a7d1f9b662a969d2afc651  common/schwung_api.h
 2da302feedf404cac1adbc04989af821  common/tinyfont_gen.js
-3c5debc2b40b8c5bac94f06b81d227b5  common/ui_core.js
+712351ab50f30599c4b0f6d30218bdff  common/ui_core.js
 2c2818a226e57cce4903e3d171fd5787  tools/gen.py
 a1c32b70cd062dc4765485e037f7b491  tools/webcat.py
 a581e84b5eca132b52175042ddea1cdb  tools/webui.py
